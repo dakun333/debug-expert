@@ -1482,3 +1482,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：Ant Modal的role=dialog外层由库创建，modalRender只包内层内容，外层不是ref元素的后代；portal子树也可能晚于父effect挂载，一次读取ref为空就不装监听会永久漏拦截。
 - **修复**：原生window capture/passive:false监听按弹框open安装，在事件发生时读取最新ref，区域取ref.closest('[role="dialog"]')或普通面板自身；关闭释放监听，普通wheel仅截传播保留默认DOM滚动，Ctrl/Cmd调用既有防浏览器缩放入口。
 - **验证**：2026-11-27Panel/Messages共15项通过；Chrome实际Ctrl滚轮后DPR/innerWidth/visualViewport.scale不变，dialog/标题/输入meta事件均拦截，普通文本滚动保持，pageerror=0。
+
+### 134. 山海读取字段与写入契约不同，CLI升级不改变PVC权限
+
+- **标签**：`shanhai` `CLI` `gitlab_config_id` `PVC` `403` `env` `build-args`
+- **现象**：用应用详情的gitlab_config创建同仓库新应用返回404“项目不存在或无访问权限”；变量组创建缺display_name报400，环境PATCH缺app_name报400；PVC列表可读但创建和StorageClass查询403，换新版CLI仍被拒绝。
+- **根因**：gitlab_config是Serializer外键，创建时选GitLab SDK实际读取gitlab_config_id，单传前者会使用全局SDK校验另一实例的项目；变量组display_name及AppsPermission的app_name是写接口要求。PVC读取和创建权限独立，CLI沿用同一平台账号权限且没有PVC创建命令；pvc_mounts只是挂载配置。
+- **修复**：操作前读取用户提供的shanhai-cli完整references/apps.md、env.md、resources.md、pod.md；应用创建把已核对外键映射为gitlab_config_id，变量组带display_name，环境/Service写入带app_name。不回灌完整GET；env构建/配额/命令块按文档成套保留，含凭据的运行变量关闭enable_platform_env，防作为build-args注入。CLI按平台manifest校验SHA256/大小，下载副本与现行manifest不同则使用另存的校验通过版本，不覆盖用户文件。PVC403交管理员开通创建/查看权限或创建专属卷，不用emptyDir或换CLI假装解决。
+- **验证**：2026-11-30新助手应用615/环境1890与专属变量组1136创建并实际绑定，MySQL环境1889/组1135改1副本Recreate/3306；平台解析密码、URL反解、Fernet及Settings离线核对通过，两个部署窗口effective_allowed=true。现行CLI20261118-window-table完整性校验通过；PVC创建仍403、目标命名空间卷列表为空，未发起部署，真实依赖和业务测试明确待验。
