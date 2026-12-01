@@ -1562,3 +1562,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：该gh调用的认证凭据无效，具体来源未确认，不代表公开仓库不存在。README后缀应从仓库实际目录核对，不能凭惯例猜。
 - **修复**：公开只读研究用webfetch读取仓库页确认默认分支和README.md，再读raw源码；不修改全局认证、不打印token。私有仓库/写操作仍需用户修复gh认证，不能以匿名访问替代授权。
 - **验证**：2026-12-01通过公开仓库页核对master/README.md，成功获取README和aio_pika/message.py，确认manual ACK与process异常reject默认语义。
+
+### 144. RabbitMQ per-consumer QoS不能当已有消费者动态配额，默认DLX不保证可靠留存
+
+- **标签**：`rabbitmq` `aio-pika` `basic.qos` `prefetch` `quorum` `dead-letter` `副本`
+- **现象/边界**：适配初版在资源变化后再次调用global=false的basic.qos并拟称动态prefetch；默认DLX又拟称可靠留存。官方契约说明per-consumer配额应用于新注册消费者，quorum默认dead-letter-strategy为at-most-once；仅创建多个Rabbit Pod也不自动形成集群。
+- **根因**：混淆本地执行槽与AMQP预取、队列持久化与死信转移可靠性、Deployment副本与Broker集群复制。未在真实Broker验收，不能凭mock通过推断线上行为。
+- **修复**：启动consumer时设置有限prefetch，本地Condition负责自适应限流，降并发不关闭承载在途任务的通道；quorum需显式at-least-once dead lettering与reject-publish overflow，classic DLX标明best effort。HA核对稳定节点身份、集群加入、独立PVC及quorum成员；重连用新通道，旧delivery tag只能在旧通道ACK。
+- **验证**：2026-12-01依据官方prefetch/quorum文档与aio-pika9.5.8源码修正配置；17项Rabbit/角色/探针离线测试通过，完整后端77项与本地DSHfixture通过。真实AMQP、磁盘、通道重连及HA仍待独立基础设施验收。
