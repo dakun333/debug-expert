@@ -1530,3 +1530,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：general_log/slow_query_log默认关闭，stderr仅error/startup；performance_schema statement计时不含客户端网络/连接池/事件循环。每5秒TCP readiness连接后不认证会抬高Aborted_connects，SQLAlchemy池归还可发ROLLBACK，两者不直接证明密码错误或业务事务失败。Redis commandstats属于共享实例累计值，BUSYGROUP是重复建组的命令失败，不等于业务执行失败。
 - **诊断方案**：先核对日志开关、探针契约、当前锁等待与digest SUM_ERRORS，再做有界前后增量采样，并结合源码解释计数；通过Pod独立exec的同步投影/线程offload对照验证事件循环阻塞，明确不是线上Uvicorn全局lag。大timeline只输出事件类型、时间、usage数字及载荷大小，不输出用户文本/凭据/私有回放；Harness tool/result的call关联在message内，不假设与tool/call顶层callId同形。不要为取证开启全量SQL日志、重放业务或重置共享Redis计数。
 - **验证**：2026-12-01山海只读20秒无新turn采样，Aborted_connects增4与TCP探针频率吻合（具体来源未直接归因），commit161/rollback164、锁等待0；Redis XGROUP增40且全部BUSYGROUP，与4slot/2秒循环相符，XADD/XACK0。最新会话WS投影中位约22ms，同步调用定时器迟到21–26ms、线程offload对照约1.2ms；6个性能相关运行源码与本地LF规范化SHA256一致。未修改运行服务，优化建议及7条对话分段耗时写入SHANHAI_DEPLOYMENT.md第9节。
+
+### 140. 同一apply_patch重复Update File路径会丢失先前修改块
+
+- **标签**：`opencode` `apply_patch` `Update File` `工具行为` `覆盖` `ImportError`
+- **现象**：一次patch中同一路径出现多个Update File段，工具回报成功，但main.py先前的on_outbox接线、async_store.py的ContextVar/count_statement实现消失；后续测试出现ImportError，遗留partial调用也缺导入。
+- **根因/边界**：本次工具观察到同文件的后续操作覆盖先前操作结果，不能以成功回执推定多个段全部叠加；更底层实现未确认。
+- **修复**：一份patch中每个文件只出现一个Update File段，多个hunk合并到该段；必须分开时使用连续独立tool调用。发现覆盖后按当前文件内容重新补齐，使用Read/Grep核对接线与定义并执行相关回归，不覆盖其它既有增量。
+- **验证**：2026-12-01重新补齐后导入和回归恢复，最终后端55项通过，main.py的on_commit/on_outbox及async_store的SQL计数与取消收尾均核对存在；后续patch遵守同路径单段。
