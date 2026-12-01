@@ -1610,3 +1610,19 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：探针输出NDJSON，调用方契约是一个JSON文档；解析失败不证明被测服务失败。
 - **修复**：探针返回结果对象，最后统一打印单个checks数组JSON，诊断走stderr。保持封装的严格解析，不吞掉异常或只取最后一行丢失检查。
 - **验证**：2026-12-01汇总输出后remote正确解析SIGTERM/maintenance两组结果，全部布尔检查true。
+
+### 150. 山海响应request_id每次变化，整包hash不能作为配置防并发修改依据
+
+- **标签**：`shanhai` `request_id` `digest` `CAS` `配置` `AssertionError`
+- **现象**：发布preflight保存变量接口整包摘要，configure再次读取时摘要不同并中止；平台尚未写入配置。连续两次只读获取发现只有request_id变化。
+- **根因/边界**：request_id是每次HTTP调用的追踪元数据，不是变量内容版本；hash整个响应会把正常请求差异误判为配置漂移。
+- **修复**：配置比对剔除request_id等已确认的请求元数据，保留content/value_from_items和真实版本字段。已有state先确认无写入intent、环境绑定摘要未变、当前变量正文与保存环境一致，再校准基线；配置/部署请求已提交时只读对账，不盲目重试或跳过内容保护。
+- **验证**：2026-12-01确认仅request_id变化，修正摘要且无平台写入后configure成功；MainTask90721最终success，稳定变量和原绑定保留。
+
+### 151. 已有CDP调试端口关闭，应先核对监听与专用profile再恢复
+
+- **标签**：`playwright` `CDP` `ECONNREFUSED` `chrome` `9225` `profile`
+- **现象**：发布后旧登录浏览器验收connect_over_cdp报ECONNREFUSED 127.0.0.1:9225；本地前端3015仍监听。
+- **根因/边界**：当前没有9225监听或使用原专用profile的Chrome主进程，旧调试入口已结束；其他Chrome的remote-debugging-pipe不是可复用的HTTP端口，不证明应用或SSO故障。
+- **修复**：分别核对前端/调试监听及Chrome主进程的debug/profile字段，不输出完整URL/凭据。确认原专用profile未占用后，用既有启动脚本和同一profile恢复入口并等待/json/version成功；不得群杀Chrome、复制Cookie/token或改业务登录流程。profile恢复后必须实际检查登录身份与目标旧会话。
+- **验证**：2026-12-01恢复原canvas-shanhai-browser/9225，登录auth/me verified通过，旧会话两条completed、一条succeeded及两次首认证帧WS重连通过，新消息0。
