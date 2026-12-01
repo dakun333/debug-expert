@@ -1570,3 +1570,43 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：混淆本地执行槽与AMQP预取、队列持久化与死信转移可靠性、Deployment副本与Broker集群复制。未在真实Broker验收，不能凭mock通过推断线上行为。
 - **修复**：启动consumer时设置有限prefetch，本地Condition负责自适应限流，降并发不关闭承载在途任务的通道；quorum需显式at-least-once dead lettering与reject-publish overflow，classic DLX标明best effort。HA核对稳定节点身份、集群加入、独立PVC及quorum成员；重连用新通道，旧delivery tag只能在旧通道ACK。
 - **验证**：2026-12-01依据官方prefetch/quorum文档与aio-pika9.5.8源码修正配置；17项Rabbit/角色/探针离线测试通过，完整后端77项与本地DSHfixture通过。真实AMQP、磁盘、通道重连及HA仍待独立基础设施验收。
+
+### 145. MySQL临时表重复引用触发1137，不能误判生产持久表SQL
+
+- **标签**：`mysql8` `TEMPORARY` `1137` `Can't reopen table` `CTE` `fixture`
+- **现象**：在现有Pod独立exec用连接级同名临时表影射业务表，FIFO窗口SQL因sessions的s/u别名重复引用报1137；生产服务未修改。
+- **根因/边界**：MySQL同一查询不能多次引用同一TEMPORARY表，换别名也无效；持久InnoDB表没有这个临时表限制。
+- **修复**：保留业务SQL，测试中重复引用的合成表用WITH CTE影射，其他表继续临时表；锁竞争用现有持久行的只读锁单独验证，临时表不跨连接共享。不得为探针创建持久测试表或输出业务身份/凭据。
+- **验证**：2026-12-01真实MySQL10项候选锁/FIFO/global预算检查均true，无持久DDL/DML、模型或业务调用。
+
+### 146. Uvicorn优雅SIGTERM后会重新抛信号，子进程退出负15不代表排空失败
+
+- **标签**：`uvicorn` `capture_signals` `SIGTERM` `subprocess` `Linux` `returncode`
+- **现象**：Linux离线HTTP排空已完成，但测试要求returncode=0失败。
+- **根因/边界**：Uvicorn退出capture_signals后恢复原handler，并重新raise捕获的信号；subprocess可能返回-SIGTERM，而非0。
+- **修复**：接受0或-SIGTERM，同时验证持久终态、在途回执完成、新请求拒绝及子进程结束。不能仅接受负15而跳过业务断言，也不改生产信号处理掩盖退出码。
+- **验证**：2026-12-01Linux独立fixture的SIGTERM/主动维护两路径全部通过，claim/ACK在排空时成功，最终turn completed、operation succeeded。
+
+### 147. K8s删除Pod即将端点ready置false，preStop不能保证新HTTP回执路由
+
+- **标签**：`kubernetes` `EndpointSlice` `preStop` `drain` `Recreate` `readiness` `ACK`
+- **现象/边界**：单Pod同时承载API/Worker，拟用preStop期间ready200保持浏览器ACK；官方终止契约说明删除状态端点ready=false，进程HTTP存活不等于Service新连接可达。
+- **根因**：将应用探针状态与Pod删除控制器端点状态混淆；已建立连接与新HTTP连接也不同。
+- **修复**：计划发布在Pod进入删除前主动loopback drain，拒新任务但保持在途claim/ACK路由；drained后才Recreate。preStop/SIGTERM仅兜底，同一次排空共享deadline，宽限包含hook和收尾；旧版无drain时需无在途维护窗口。不得宣称单副本无停机。
+- **验证**：2026-12-01依据K8s官方终止文档更新发布步骤，LinuxHTTP夹具两条路径通过；实际ALB/K8s端点与长任务仍未验。
+
+### 148. 工具token先于异步running提交存在，测试只等token会抢跑
+
+- **标签**：`asyncio` `TestClient` `ThreadPoolExecutor` `token` `running` `fixture`
+- **现象**：与压测同时运行的HTTP回执测试偶发operations空数组；无压测时通过。
+- **根因**：服务先注册turn token再await持久running/租约检查；仅等待tokens非空不能证明工具操作已允许，CPU争用放大该时间窗。
+- **修复**：测试同时等待token存在和持久turn=running，再调用真实工具边界；超时明确失败。不改生产状态机、不跳过fencing，不用增加固定sleep掩盖竞态。
+- **验证**：2026-12-01修复测试前置条件后最终74项回归全部通过，生产工具授权规则保留。
+
+### 149. 远端exec协议要求单JSON，探针多行JSON使成功结果解析失败
+
+- **标签**：`exec` `stdout` `JSONDecodeError` `Extra data` `NDJSON` `fixture`
+- **现象**：两个Linux离线检查已全部通过，各打印一行JSON；安全remote封装对整个stdout调用json.loads，报Extra data。
+- **根因**：探针输出NDJSON，调用方契约是一个JSON文档；解析失败不证明被测服务失败。
+- **修复**：探针返回结果对象，最后统一打印单个checks数组JSON，诊断走stderr。保持封装的严格解析，不吞掉异常或只取最后一行丢失检查。
+- **验证**：2026-12-01汇总输出后remote正确解析SIGTERM/maintenance两组结果，全部布尔检查true。
