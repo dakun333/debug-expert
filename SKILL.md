@@ -1506,3 +1506,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：dsh-session-persistence-jsonl延迟物化空会话；初始化不创建session，只读工作目录可建立内存session却没有持久事件，关闭不会强制flush空session。并非PVC丢失。
 - **修复**：按实际SDK契约，无模型探针用working-directory/get再set到runtime并set回原cwd产生事件；关闭后先确认sessions下存在JSONL，才做Pod重建和resume。勿伪造JSONL或靠重试resume创建历史；SDK不支持session/list，不猜方法。部署恢复要验证真实有事件的历史。
 - **验证**：2026-12-01山海Agent实际PVC产生JSONL后重建Pod，MySQL专用session、marker、真实DSH session/resume均通过；没有模型请求和旧业务任务重放。
+
+### 137. Query Devtools浮动入口遮挡助手发送，Enter成功不能替代鼠标验收
+
+- **标签**：`TanStack` `ReactQueryDevtools` `Playwright` `click` `z-index` `elementFromPoint` `canvas`
+- **现象**：助手已连接且发送按钮enabled，Playwright普通click仍超时；Enter可正常完成模型和前端工具链。按钮中心命中SVG path，初看类似画布水印。
+- **根因**：完整祖先检查确认是Open Tanstack query devtools按钮，其fixed容器z-index100000、默认右下角，与助手composer发送区重叠。另有探针时序：新建会话API201后连接回调才清draft，过早fill会被清空。
+- **修复**：先用elementFromPoint及祖先computed position/z-index/aria-label确定真正覆盖者，不猜SVG归属、不force click、不提高助手层级压过所有弹框。用ReactQueryDevtools官方buttonPosition，仅画布页改bottom-left；普通鼠标click重新验收。新会话测试等POST201、已连接及textarea可用后输入，只复用明确属于本次探针的draft，不覆盖用户草稿。
+- **验证**：2026-12-01修复后按钮中心命中发送button，真实鼠标发送→前端catalog owner返回66条工作流→claim/ACK200→completed回复渲染→刷新恢复均通过，pageerror0；MySQL关联/回执与非空PVC JSONL核对通过，Layout lint/格式/类型检查通过。
