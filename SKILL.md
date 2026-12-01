@@ -1522,3 +1522,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：全局布局min-width1200使Editor视口屏幕右沿超出实际浏览器可见区域，fixed portal按可见窗口定位；只扣助手宽度不能统一两个锚点。滚动条还使clientWidth与innerWidth相差10px。
 - **修复**：保留全局布局和OnTheCanvas层，将max(0,Editor viewport screen maxX-documentElement.clientWidth)除以当前zoom后从pageBounds.maxX扣除；用ResizeObserver订阅可见窗口宽度，卸载disconnect。助手展开再通过共享宽度CSS避让，收起复位，不改相机或文档来修UI。
 - **验证**：2026-12-01真实浏览器1252/1440/1000宽各自展开/收起及缩放两端共8个布局通过，map中心命中真实canvas、固定164×96、面板间距和收起右边距约16px；类型/lint及固定UI源码回归通过。
+
+### 139. MySQL容器日志不是SQL流水，TCP探针与池归还会抬高异常计数
+
+- **标签**：`mysql` `performance_schema` `Aborted_connects` `tcpSocket` `SQLAlchemy` `Redis` `asyncio` `duration`
+- **现象**：山海MySQL Pod日志有启动/ready但没有SQL记录；7条对话已完成，累计Aborted_connects2033/Connections2060、COMMIT/ROLLBACK各约5万。SQL digest平均不到1ms，却在Python调用中观察到数毫秒至数十毫秒；共享Redis累计XGROUP失败约1.9万。
+- **根因/边界**：general_log/slow_query_log默认关闭，stderr仅error/startup；performance_schema statement计时不含客户端网络/连接池/事件循环。每5秒TCP readiness连接后不认证会抬高Aborted_connects，SQLAlchemy池归还可发ROLLBACK，两者不直接证明密码错误或业务事务失败。Redis commandstats属于共享实例累计值，BUSYGROUP是重复建组的命令失败，不等于业务执行失败。
+- **诊断方案**：先核对日志开关、探针契约、当前锁等待与digest SUM_ERRORS，再做有界前后增量采样，并结合源码解释计数；通过Pod独立exec的同步投影/线程offload对照验证事件循环阻塞，明确不是线上Uvicorn全局lag。大timeline只输出事件类型、时间、usage数字及载荷大小，不输出用户文本/凭据/私有回放；Harness tool/result的call关联在message内，不假设与tool/call顶层callId同形。不要为取证开启全量SQL日志、重放业务或重置共享Redis计数。
+- **验证**：2026-12-01山海只读20秒无新turn采样，Aborted_connects增4与TCP探针频率吻合（具体来源未直接归因），commit161/rollback164、锁等待0；Redis XGROUP增40且全部BUSYGROUP，与4slot/2秒循环相符，XADD/XACK0。最新会话WS投影中位约22ms，同步调用定时器迟到21–26ms、线程offload对照约1.2ms；6个性能相关运行源码与本地LF规范化SHA256一致。未修改运行服务，优化建议及7条对话分段耗时写入SHANHAI_DEPLOYMENT.md第9节。
