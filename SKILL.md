@@ -1538,3 +1538,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：本次工具观察到同文件的后续操作覆盖先前操作结果，不能以成功回执推定多个段全部叠加；更底层实现未确认。
 - **修复**：一份patch中每个文件只出现一个Update File段，多个hunk合并到该段；必须分开时使用连续独立tool调用。发现覆盖后按当前文件内容重新补齐，使用Read/Grep核对接线与定义并执行相关回归，不覆盖其它既有增量。
 - **验证**：2026-12-01重新补齐后导入和回归恢复，最终后端55项通过，main.py的on_commit/on_outbox及async_store的SQL计数与取消收尾均核对存在；后续patch遵守同路径单段。
+
+### 141. PowerShell未引用Git标签解引用表达式会被当作脚本块
+
+- **标签**：`powershell` `git` `rev-parse` `tag` `ScriptBlock` `encodedCommand`
+- **现象**：执行git rev-parse v0.1.1^{}时，输出混入-encodedCommand/-inputFormat/xml并报ambiguous argument 'xml'；无法正确核对annotated tag指向。
+- **根因/边界**：PowerShell将未引用的花括号部分解析为脚本块，原生命令收到PowerShell转换参数，而非完整Git revision表达式。此处命令失败不表示标签或发布引用损坏。
+- **修复**：Git的花括号revision表达式整体引用，例如git rev-parse "v0.1.1^{}"；或用subprocess argv逐项传入。标签解引用核对失败先修shell参数，不重建标签或重复发布。
+- **验证**：2026-12-01引用后标签与release/agent-v0.1.1-20261201均返回bc60b5c59742fcbad69a2d5ff8370a5093d64042，山海当前版本未变化。
