@@ -1626,3 +1626,27 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：当前没有9225监听或使用原专用profile的Chrome主进程，旧调试入口已结束；其他Chrome的remote-debugging-pipe不是可复用的HTTP端口，不证明应用或SSO故障。
 - **修复**：分别核对前端/调试监听及Chrome主进程的debug/profile字段，不输出完整URL/凭据。确认原专用profile未占用后，用既有启动脚本和同一profile恢复入口并等待/json/version成功；不得群杀Chrome、复制Cookie/token或改业务登录流程。profile恢复后必须实际检查登录身份与目标旧会话。
 - **验证**：2026-12-01恢复原canvas-shanhai-browser/9225，登录auth/me verified通过，旧会话两条completed、一条succeeded及两次首认证帧WS重连通过，新消息0。
+
+### 152. 山海实际PATCH省略探针会清空，不能只依赖文档增量语义
+
+- **标签**：`shanhai` `PATCH` `probe` `null` `文档偏差` `部署`
+- **现象**：仅提交replicas/custom_affinity后，三探针从已有配置变null，配置绑定保护中止；文档称省略探针不动。
+- **根因/边界**：当前平台实际更新行为与参考文档不同，底层实现未核实；应用配置变更尚未发布，不表示运行Pod探针已消失。
+- **修复**：每次环境PATCH显式带原三探针并复读所有未允许变化的配置摘要。已发生清空时先对账唯一差异和当前版本，恢复精确探针，再发布；不回灌完整GET、跳过差异保护或假称参考文档等同运行事实。
+- **验证**：2026-12-01恢复原ready/live探针并复读其摘要与原配置一致，再发布90743；双Pod READY、restarts0，运行入口与旧数据保留。
+
+### 153. 山海exec每个argv最多4096字节，按字符切片不保证中文命令合法
+
+- **标签**：`shanhai` `exec` `argv` `4096` `utf8` `400` `cleanup`
+- **现象**：内联较长Python夹具exec返回400，远端目录尚未创建；finally无条件rmtree又报FileNotFoundError遮蔽原异常。
+- **根因**：平台要求command最多64项、每项最多4096字节；单个长-c脚本超限，中文UTF-8字符可占多字节。初始化失败时资源不一定存在。
+- **修复**：脚本按UTF-8字节预算3500切片，通过短-c入口拼接sys.argv后执行，同时检查总项数；清理前检查目录/已启动PID，保持精确UUID前缀和PID授权范围，不用ignore所有异常掩盖真正清理失败。
+- **验证**：2026-12-01切片后实际两Pod离线8任务各执行4个，claim/ACK/隔离通过，夹具进程、临时SQLite和独立Redis前缀清理成功。
+
+### 154. ReadWriteOnce限制节点而非Pod数，同节点多Pod可共享原卷
+
+- **标签**：`kubernetes` `RWO` `ReadWriteOnce` `ReadWriteOncePod` `affinity` `多副本`
+- **现象/误区**：因现有ESSD卷为RWO，直接认为只能单副本，忽略同节点多个Pod挂载路径。
+- **根因/边界**：RWO是单节点读写，RWOP才是单Pod限制；不能把同节点共享等同跨节点RWX或节点故障容灾。CSI驱动/实际挂载仍须验证。
+- **修复**：保留卷和数据，部署同节点多Pod时设可验证的required节点亲和、每Pod单worker/loopback，MySQL租约串行同会话；核对所有Pod节点、挂载、回放与跨副本领取/回执。跨节点需RWX或另行批准的会话迁移，不以emptyDir替代持久化。
+- **验证**：2026-12-01两实际Pod在同节点共享原100Gi RWO卷均READY，原回放hash一致，两Pod分别离线DSH resume通过；隔离8任务各4个、峰值2并行。未验跨节点HA或生产MySQL并发吞吐。
