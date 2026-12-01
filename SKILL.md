@@ -1514,3 +1514,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：完整祖先检查确认是Open Tanstack query devtools按钮，其fixed容器z-index100000、默认右下角，与助手composer发送区重叠。另有探针时序：新建会话API201后连接回调才清draft，过早fill会被清空。
 - **修复**：先用elementFromPoint及祖先computed position/z-index/aria-label确定真正覆盖者，不猜SVG归属、不force click、不提高助手层级压过所有弹框。用ReactQueryDevtools官方buttonPosition，仅画布页改bottom-left；普通鼠标click重新验收。新会话测试等POST201、已连接及textarea可用后输入，只复用明确属于本次探针的draft，不覆盖用户草稿。
 - **验证**：2026-12-01修复后按钮中心命中发送button，真实鼠标发送→前端catalog owner返回66条工作流→claim/ACK200→completed回复渲染→刷新恢复均通过，pageerror0；MySQL关联/回执与非空PVC JSONL核对通过，Layout lint/格式/类型检查通过。
+
+### 138. 画布min-width大于可见窗口，按画布右沿避让仍被fixed助手覆盖
+
+- **标签**：`canvas` `min-width` `viewport` `minimap` `fixed` `clientWidth` `zoom`
+- **现象**：普通窗口小地图按助手宽度左移正常，1000px窗口仍被面板覆盖；实际画布rect宽1200、fixed面板右沿990，地图右沿约794位于面板内。
+- **根因**：全局布局min-width1200使Editor视口屏幕右沿超出实际浏览器可见区域，fixed portal按可见窗口定位；只扣助手宽度不能统一两个锚点。滚动条还使clientWidth与innerWidth相差10px。
+- **修复**：保留全局布局和OnTheCanvas层，将max(0,Editor viewport screen maxX-documentElement.clientWidth)除以当前zoom后从pageBounds.maxX扣除；用ResizeObserver订阅可见窗口宽度，卸载disconnect。助手展开再通过共享宽度CSS避让，收起复位，不改相机或文档来修UI。
+- **验证**：2026-12-01真实浏览器1252/1440/1000宽各自展开/收起及缩放两端共8个布局通过，map中心命中真实canvas、固定164×96、面板间距和收起右边距约16px；类型/lint及固定UI源码回归通过。
