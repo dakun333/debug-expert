@@ -1490,3 +1490,19 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：gitlab_config是Serializer外键，创建时选GitLab SDK实际读取gitlab_config_id，单传前者会使用全局SDK校验另一实例的项目；变量组display_name及AppsPermission的app_name是写接口要求。PVC读取和创建权限独立，CLI沿用同一平台账号权限且没有PVC创建命令；pvc_mounts只是挂载配置。
 - **修复**：操作前读取用户提供的shanhai-cli完整references/apps.md、env.md、resources.md、pod.md；应用创建把已核对外键映射为gitlab_config_id，变量组带display_name，环境/Service写入带app_name。不回灌完整GET；env构建/配额/命令块按文档成套保留，含凭据的运行变量关闭enable_platform_env，防作为build-args注入。CLI按平台manifest校验SHA256/大小，下载副本与现行manifest不同则使用另存的校验通过版本，不覆盖用户文件。PVC403交管理员开通创建/查看权限或创建专属卷，不用emptyDir或换CLI假装解决。
 - **验证**：2026-11-30新助手应用615/环境1890与专属变量组1136创建并实际绑定，MySQL环境1889/组1135改1副本Recreate/3306；平台解析密码、URL反解、Fernet及Settings离线核对通过，两个部署窗口effective_allowed=true。现行CLI20261118-window-table完整性校验通过；PVC创建仍403、目标命名空间卷列表为空，未发起部署，真实依赖和业务测试明确待验。
+
+### 135. 山海init直接拉Docker Hub超时，Ingress同步和监听需实测
+
+- **标签**：`shanhai` `init` `ImagePullBackOff` `registry-vpc` `Ingress` `ALB` `HTTPS`
+- **现象**：主镜像构建成功但Agent Pod停Init:ImagePullBackOff，mysql:8.4解析Docker Hub时Head连接超时；Ingress创建成功后地址暂空、HTTPS短暂404，HTTP直连ALB仍404但HTTPS已正常。
+- **根因**：构建器能拉镜像不代表业务节点能访问Docker Hub；sidecar/init镜像未自动替换成平台制品仓库。Ingress保存/创建不等于Controller同步完成，不同监听的实际规则不能相互替代验收。
+- **修复**：从已运行MySQL Pod事件核实实际registry-vpc制品地址，更新init保留原id及全部配置；取消原部署并确认terminal后发布，避免任务重叠。Ingress只用自身Namespace的Service，跨Namespace同域名按更具体路径走同ALB；查询同步事件并实测目标HTTPS/WSS，不以短暂404或HTTP结果断言HTTPS失败。无权限读取集群Ingress详情时不循环重试403。
+- **验证**：2026-12-01任务90353取消后90360成功，UID10001可写PVC；Ingress1506的测试域名HTTPS/本地3015返回Agent JSON401，WSS/WS均Upgrade后拒绝无凭据；MySQL/Redis/真实模型探针通过。
+
+### 136. DSH空session未物化JSONL，跨Pod恢复探针须产生事件
+
+- **标签**：`DSH` `session/resume` `JSONL` `persistence` `PVC` `probe`
+- **现象**：只initialize或working-directory/get后重建Pod，MySQL记录与PVC marker都在，但session/resume报session not found；原DSH_HOME只有profiles，没有sessions JSONL。
+- **根因**：dsh-session-persistence-jsonl延迟物化空会话；初始化不创建session，只读工作目录可建立内存session却没有持久事件，关闭不会强制flush空session。并非PVC丢失。
+- **修复**：按实际SDK契约，无模型探针用working-directory/get再set到runtime并set回原cwd产生事件；关闭后先确认sessions下存在JSONL，才做Pod重建和resume。勿伪造JSONL或靠重试resume创建历史；SDK不支持session/list，不猜方法。部署恢复要验证真实有事件的历史。
+- **验证**：2026-12-01山海Agent实际PVC产生JSONL后重建Pod，MySQL专用session、marker、真实DSH session/resume均通过；没有模型请求和旧业务任务重放。
