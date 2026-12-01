@@ -1650,3 +1650,19 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：RWO是单节点读写，RWOP才是单Pod限制；不能把同节点共享等同跨节点RWX或节点故障容灾。CSI驱动/实际挂载仍须验证。
 - **修复**：保留卷和数据，部署同节点多Pod时设可验证的required节点亲和、每Pod单worker/loopback，MySQL租约串行同会话；核对所有Pod节点、挂载、回放与跨副本领取/回执。跨节点需RWX或另行批准的会话迁移，不以emptyDir替代持久化。
 - **验证**：2026-12-01两实际Pod在同节点共享原100Gi RWO卷均READY，原回放hash一致，两Pod分别离线DSH resume通过；隔离8任务各4个、峰值2并行。未验跨节点HA或生产MySQL并发吞吐。
+
+### 155. DSH已打开会话不能再次resume，续轮探针须遵循每turn进程生命周期
+
+- **标签**：`DSH` `session/resume` `already open` `RuntimeError` `Harness` `probe`
+- **现象**：真实网关内存探针在同一个Harness内完成首轮后调用run(resume=True)，报SDK session is already open or opening；首轮成功，续轮未发起。
+- **根因/边界**：session/resume用于在新runtime打开持久会话，不是已打开会话的下一次prompt。线上Harness每turn独立进程；夹具复用进程偏离生产生命周期，不是服务或PVC故障。
+- **修复**：首轮结束关闭Harness，下一turn新建同session/DSH_HOME的Harness后start+run(resume=True)；不能删历史、伪造JSONL或对已打开session循环重试。失败尝试不计成功样本，私有错误仅输出安全异常类/定位信息。
+- **验证**：2026-12-01两个实际山海Pod分别完成1/4并发各两轮，共两组20个成功turn，本地nonce工具与跨进程恢复通过；未调用画布业务API。
+
+### 156. 容器内exec资源采样会触发真实auto降槽，RSS和CPU累计口径不可混用
+
+- **标签**：`cgroup` `RSS` `PSS` `cpu.stat` `throttled_usec` `auto` `capacity` `observer`
+- **现象**：单个DSH RSS约160MiB，4进程RSS合计约646MiB，但容器相对profiler基线只增加约393MiB；4并发平均0.59核仍有throttled_usec增量。测量清理后真实API limit从6降到4、空闲未立即恢复。初版CPU对两个turn进程ticks取max，漏算累计。
+- **根因/边界**：RSS重复计共享页，PSS分摊共享，cgroup按页实际收费并含缓存/API/exec；CPU平均值掩盖启动峰值，节流计数不能直接当每任务墙钟。exec夹具共享线上容器quota与资源反馈；原auto只在健康且有需求时恢复。重建turn进程的CPU计数各自从零开始，必须按PID累计。
+- **修复**：分别报告进程RSS/PSS/HWM、含profiler基线和容器增量、每PID CPU sum及cgroup usage差值；标注采样CPU下界/测量开销。精确清理后读取真实health容量和原数据，保留压力反馈，不重启或强制扩槽以隐藏影响；短样本不推算长历史/图片或千用户容量。
+- **验证**：2026-12-01第二Pod4并发峰值485.13MiB、基线92.28MiB、关闭后约93MiB，CPU11.834秒/20.054秒、节流增7.231秒；两Pod健康且restarts0、原数据/源码一致、夹具进程/目录/表均清空。第二Podlimit4/ceiling6保留，未取消在途。
