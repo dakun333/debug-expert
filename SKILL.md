@@ -1546,3 +1546,19 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：PowerShell将未引用的花括号部分解析为脚本块，原生命令收到PowerShell转换参数，而非完整Git revision表达式。此处命令失败不表示标签或发布引用损坏。
 - **修复**：Git的花括号revision表达式整体引用，例如git rev-parse "v0.1.1^{}"；或用subprocess argv逐项传入。标签解引用核对失败先修shell参数，不重建标签或重复发布。
 - **验证**：2026-12-01引用后标签与release/agent-v0.1.1-20261201均返回bc60b5c59742fcbad69a2d5ff8370a5093d64042，山海当前版本未变化。
+
+### 142. 多副本离线压测叠加SQLite写线程池导致BEGIN IMMEDIATE超时
+
+- **标签**：`sqlite` `OperationalError` `database is locked` `asyncio` `压测` `多副本` `ThreadPoolExecutor`
+- **现象**：1000用户突发、8个Dispatcher各用8线程数据库执行器，SQLite BEGIN IMMEDIATE触发10秒写锁超时；出现受理失败和执行failed。补FIFO/投递/租约索引后独立执行器仍有11次锁超时。
+- **根因/边界**：SQLite单写者，模拟副本叠加64个写线程并不会提升写吞吐；锁排队与宽扫描叠加。该离线环境不能代表生产MySQL或真实8个Pod的容量，增大并发不等于低延迟。
+- **修复/诊断**：先聚合异常类别确认BEGIN IMMEDIATE锁等待；补队列查询索引，并在单进程模拟中共用有界8线程执行器验证状态机。保留--db-per-replica复现失败和未达SLO记录，不能通过加超时/无限重试隐藏失败，更不能取消收费任务或删生产互斥锁。生产改细粒度事务锁需独立真实MySQL竞争/故障测试。
+- **验证**：2026-12-01共享有界执行器的1000身份fixture全部completed、各执行一次，但开始P95约21秒仍未达低延迟；独立执行器失败未标passed。后端回归与本地DSH工具fixture通过，无收费请求。
+
+### 143. gh读取公开仓库遇到失效凭据时可只读访问公开文档
+
+- **标签**：`gh` `github` `401` `Bad credentials` `webfetch` `README`
+- **现象**：gh repo view mosquito/aio-pika返回HTTP401 Bad credentials，公开仓库本身仍可通过网页访问；猜README.rst路径又返回404。
+- **根因/边界**：该gh调用的认证凭据无效，具体来源未确认，不代表公开仓库不存在。README后缀应从仓库实际目录核对，不能凭惯例猜。
+- **修复**：公开只读研究用webfetch读取仓库页确认默认分支和README.md，再读raw源码；不修改全局认证、不打印token。私有仓库/写操作仍需用户修复gh认证，不能以匿名访问替代授权。
+- **验证**：2026-12-01通过公开仓库页核对master/README.md，成功获取README和aio_pika/message.py，确认manual ACK与process异常reject默认语义。
