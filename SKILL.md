@@ -1754,3 +1754,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：Vite转换后的依赖URL包含HMR时间戳；探针另import不带查询的路径，浏览器把两种URL当两个ES模块，创建独立singleton。给一份setScope不会设置实际scheduler使用的另一份，不能据此判断生产缓存不共享。
 - **修复**：诊断或隔离预热先从真实组件依赖/Resource Timing取得实际已加载模块URL，再精确动态import同一URL；容量不足的Timing须结合模块响应确认。长驻旧HMR标签先保留现场，最终生产模块验收使用新隔离页或用户允许的正常重载，不改生产缓存key/作用域迎合探针。
 - **验证**：2026-12-02精确复用实际模块后40轮历史可见图片全部共享3个canvas scheduler暖资源，重新挂载新增下载0，迟到画布/助手合并1请求，pageerror0。
+
+### 168. DSH跨adapter会移除私有replayState，不能把无envelope错误当历史丢失
+
+- **标签**：`DSH` `forAdapter` `NewAPI` `Stargate` `UNSUPPORTED_CONTENT` `replayState` `reasoning`
+- **现象**：切NewAPI后实际旧会话约0.7秒失败，诊断为reasoning history has no validated replay envelope；私有JSONL却仍有完整deepseek-messages v1、signature及redactedData。
+- **根因**：固定dsh-llm.forAdapter在不同adapter派发前移除旧source.replayState，保留canonical reasoning；新Chat serialize无法验证来源并在HTTP前拒绝。模型名相同不代表协议/adapter身份相同，公开脱敏事件也不能代替私有结构诊断。
+- **处理**：只读关联turn错误/时间/operations和JSONL字段形态，核对持久文件与adapter边界；不用删除reasoning、伪造envelope或放宽SSE换成功。不可迁移历史继续原Messages provider/原模型；上线前盘点实际活跃历史并安排路由，恢复或部署变更另获授权。
+- **验证**：2026-12-02实际会话2次失败均UNSUPPORTED_CONTENT、operations0，24条旧消息含2个opaque/1个签名；生产源码hash正确。本地真实DSH同模型跨adapter连续2次拒绝，模型/工具调用不增加、原JSONL前缀不变；显式回原provider后原私有块逐字段回放成功，公开事件无泄漏。未重发线上用户prompt。
