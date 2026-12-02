@@ -1762,3 +1762,4 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：固定dsh-llm.forAdapter在不同adapter派发前移除旧source.replayState，保留canonical reasoning；新Chat serialize无法验证来源并在HTTP前拒绝。模型名相同不代表协议/adapter身份相同，公开脱敏事件也不能代替私有结构诊断。
 - **处理**：只读关联turn错误/时间/operations和JSONL字段形态，核对持久文件与adapter边界；不用删除reasoning、伪造envelope或放宽SSE换成功。不可迁移历史继续原Messages provider/原模型；上线前盘点实际活跃历史并安排路由，恢复或部署变更另获授权。
 - **验证**：2026-12-02实际会话2次失败均UNSUPPORTED_CONTENT、operations0，24条旧消息含2个opaque/1个签名；生产源码hash正确。本地真实DSH同模型跨adapter连续2次拒绝，模型/工具调用不增加、原JSONL前缀不变；显式回原provider后原私有块逐字段回放成功，公开事件无泄漏。未重发线上用户prompt。
+- **后续用户决策**：同日用户明确要求所有会话统一NewAPI、注释停用旧调用。按历史source.provider仅从新请求投影排除旧协议推理，保留原JSONL、可见文本和工具/call ID/回执；新协议回放校验不放宽。Settings及patch固定新接口，旧hook和旧探针停用；85项单测、实际DSH合成签名/opaque历史连续恢复及原字节前缀验证通过，未部署。此为授权的有损私有推理投影，不是无损协议转换。
