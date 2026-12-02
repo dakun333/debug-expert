@@ -1746,3 +1746,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：真实SDK首次恢复追加model/selection，下一次恢复追加空session/end-seed；这是追加事件，不是删除或改写原历史。以整文件hash冻结可追加JSONL误判恢复副作用。
 - **修复**：保留原基线，不重写JSONL或直接更新hash掩盖差异；逐行构建前缀hash找到原完整内容，严格验证新增仅预期provider/model选择或空end-seed，确认无新模型/工具消息。immutable marker仍整文件hash，业务计数及原session仍独立核对。
 - **验证**：2026-12-02山海四Pod离线resume全部成功；原9行前缀hash一致，后续仅model/selection与空session/end-seed两行，原sessions12/turns10/operations26/events234保持，未发模型或业务请求。
+
+### 167. Vite带时间戳模块与裸URL动态导入会创建两份资源单例
+
+- **标签**：`vite` `HMR` `dynamic-import` `CDP` `singleton` `cache` `scope`
+- **现象**：生产scheduler已下载3张图，但隔离历史组件始终空白；探针裸URL取得的store为空，另一带?t=时间戳模块有3条资源，scope分别为用户scope和default。
+- **根因**：Vite转换后的依赖URL包含HMR时间戳；探针另import不带查询的路径，浏览器把两种URL当两个ES模块，创建独立singleton。给一份setScope不会设置实际scheduler使用的另一份，不能据此判断生产缓存不共享。
+- **修复**：诊断或隔离预热先从真实组件依赖/Resource Timing取得实际已加载模块URL，再精确动态import同一URL；容量不足的Timing须结合模块响应确认。长驻旧HMR标签先保留现场，最终生产模块验收使用新隔离页或用户允许的正常重载，不改生产缓存key/作用域迎合探针。
+- **验证**：2026-12-02精确复用实际模块后40轮历史可见图片全部共享3个canvas scheduler暖资源，重新挂载新增下载0，迟到画布/助手合并1请求，pageerror0。
