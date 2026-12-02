@@ -1763,3 +1763,12 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **处理**：只读关联turn错误/时间/operations和JSONL字段形态，核对持久文件与adapter边界；不用删除reasoning、伪造envelope或放宽SSE换成功。不可迁移历史继续原Messages provider/原模型；上线前盘点实际活跃历史并安排路由，恢复或部署变更另获授权。
 - **验证**：2026-12-02实际会话2次失败均UNSUPPORTED_CONTENT、operations0，24条旧消息含2个opaque/1个签名；生产源码hash正确。本地真实DSH同模型跨adapter连续2次拒绝，模型/工具调用不增加、原JSONL前缀不变；显式回原provider后原私有块逐字段回放成功，公开事件无泄漏。未重发线上用户prompt。
 - **后续用户决策**：同日用户明确要求所有会话统一NewAPI、注释停用旧调用。按历史source.provider仅从新请求投影排除旧协议推理，保留原JSONL、可见文本和工具/call ID/回执；新协议回放校验不放宽。Settings及patch固定新接口，旧hook和旧探针停用；85项单测、实际DSH合成签名/opaque历史连续恢复及原字节前缀验证通过，未部署。此为授权的有损私有推理投影，不是无损协议转换。
+- **发布验证**：统一接口修复c5e87ae已通过MainTask91307部署，4Pod健康、43文件摘要一致；实际失败会话隔离副本的24条历史、23组工具回执和6条文本投影恢复成功，原5份JSONL hash不变。真实NewAPI两轮新nonce/工具/独立进程恢复10.546秒通过，原用户prompt未重发。
+
+### 169. 发布探针并行写同一state会丢更新，pending不是已完成
+
+- **标签**：`release` `state` `read-modify-write` `parallel` `lost-update` `pending` `cleanup`
+- **现象**：两个验收均成功，但并行加载/保存同一JSON state后browser_checks字段消失；另一处collect返回pending并退出0，按退出码串接cleanup触发前置断言。
+- **根因**：完整state的读改写无锁，两份旧快照最后写入覆盖先前结果；collect的退出0表示读取成功，pending仍为业务未完成，不能据退出码判定passed。
+- **修复**：同一发布state的写操作串行执行，独立输出可并行但由一个协调器合并；必要时用覆盖整个读改写的锁或版本CAS。pending只再次读取既有探针结果，不重新启动；显式确认passed及进程退出后再清理精确PID/文件，不放宽cleanup断言或盲重发部署。
+- **验证**：2026-12-02顺序重验浏览器并保存后，实际历史/fixture/browser/runtime/gateway结果均保留；只收集原探针即两轮通过，随后清理成功。MainTask91307 completed，原历史及数据库计数一致。
