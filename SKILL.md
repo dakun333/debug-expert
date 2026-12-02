@@ -1782,3 +1782,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **验证**：2026-12-02四次有界合成模型请求中三次带该字段并复现同一错误，一次无该字段通过；最后一次只在内存投影删除该字段，同一真实响应translate得到stop。只记录字段名/类型/长度，未输出id/加密值/用户内容；工具执行和画布请求0，原失败prompt未重发。本轮仅完成诊断，生产代码/部署未改。
 - **修复验证**：用户随后授权修改，本地为每个完整reasoning item生成空reasoning块，在canvas-newapi-chat v1对应blocks[].reasoningItem保留id/type/encrypted_content/summary；严格校验schema、唯一ID、空块对齐和原provider/模型，恢复投影原条目且不mutate。DSH assembler按块保留/裁剪metadata，公开事件原脱敏规则过滤；未知字段不全面放宽。生产adapter回归、真实DSH两轮工具/跨进程JSONL恢复/公开隔离及非法/截断不执行工具检查、85项后端单测通过；本地真实NewAPI两次合成请求观察到加密条目并回传原条目，两轮stop，业务请求0。尚未提交或部署此修复。
 - **完整对话及发布验证**：用户要求先测后提交部署，本地完整HTTP/WS后端真实网关2会话10轮全部完成，3条opaque接收持久/11次原条目hash回放、工具claim/重复ACK及后端重建恢复通过。授权后提交8c837dc，山海MainTask91405/AppTask91380成功，四Pod主动drain后替换、44源码摘要/配置/健康一致；新Pod隔离完整后端10轮/12次真实模型请求、2条opaque/10次回放通过，53.777秒。实际MySQL/Redis依赖、Service、登录/旧会话WS及四Pod离线恢复独立通过，原数据库14/14/26/256与7份JSONL保持，自有探针精确清理。完整对话数据用临时SQLite，不将其冒称生产MySQL/Redis写链路或真实媒体验收；回退依据91307/c5e87ae，未回退。
+
+### 171. Playwright Python回调的默认捕获参数会被Request覆盖，wait_for_function返回函数会执行它
+
+- **标签**：`playwright` `python` `route` `lambda` `Request` `wait_for_function` `callback`
+- **现象**：route循环使用lambda route,body=body时，fulfill报Object of type Request is not JSON serializable，模块加载挂起；另用wait_for_function('DOM条件 && window.callback')时意外调用业务快照回调并传null，报Cannot read properties of null。
+- **根因**：Playwright按handler签名传route/request，第二形参即使有默认值仍被Request覆盖；wait_for_function对表达式返回的函数会调用它，而非只判断存在。两个探针偏差不证明应用或业务回调损坏。
+- **修复**：路由闭包用lambda route,request,body=body或工厂生成单参handler；等待存在用typeof window.callback==='function'明确返回布尔。API拦截按URL路径锚定，避免误拦/src/api源码；隔离探针把既有遥测也拦成本地响应，保持真实业务请求0，不改生产代码迎合探针。
+- **验证**：2026-12-02修复独立Chrome探针后，生产CanvasAgentPanel在3种宽度×4种状态及加载切换全部通过，30轮长消息保留、聊天几何/滚动不变、pageerror0；所有隔离页面与浏览器收尾，未发模型或画布业务请求。
