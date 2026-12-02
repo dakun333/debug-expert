@@ -1730,3 +1730,19 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：mock fetch只有未完成Promise和abort监听，没有真实socket句柄；idle timer调用unref后不保活事件循环，Promise自身也不保活，因此进程可在超时触发前退出。
 - **修复**：承担请求完成边界的idle timer保持ref，在finally clearTimeout并abort自有controller；若确需测试unref行为，夹具须明确提供生命周期句柄，不能让未执行断言冒充通过。
 - **验证**：2026-12-02NewAPI生产adapter字节分片SSE/超时/取消探针完整通过并退出0，真实DSH loopback超时和进程取消也通过，所有自有定时器在收尾释放。
+
+### 165. NewAPI finish后usage尾帧可能保留空choice
+
+- **标签**：`NewAPI` `SSE` `usage` `finish_reason` `MALFORMED_RESPONSE` `DSH`
+- **现象**：wire及离线夹具通过，生产adapter真实DSH工具探针却在约2秒内报MALFORMED_RESPONSE；HTTP200、SSE及DONE均存在。
+- **根因**：实际新入口在tool_calls/stop结束帧后追加usage，仍带choices:[{index:0,delta:{}}]，并非标准示例中的choices:[]；严格finish后choice拒绝规则误伤纯计量尾帧。
+- **修复**：仅允许finish后带合法usage、index0、空delta且无新finish的尾帧，保留finish后文本/工具、重复finish、非法index/usage和DONE后数据拒绝。脱敏wire只记录字段/长度/协议值，不输出Key、模型内容或私有推理；增加实际尾帧形态的生产adapter及真实DSH夹具回归。
+- **验证**：2026-12-02修复62aed3e后本地真实两轮工具/new nonce/跨进程恢复8.873秒通过，山海91180发布成功，远程新Pod两轮13.749秒通过；四Pod源码/配置与健康验证通过，画布业务请求0。
+
+### 166. DSH切provider恢复会追加模型选择与空种子事件，整JSONL hash不能代表历史损坏
+
+- **标签**：`DSH` `resume` `provider` `JSONL` `SHA256` `model/selection` `session/end-seed`
+- **现象**：发布后原PVC文件hash全部一致，但切arti-newapi恢复专用离线会话后整JSONL hash变化，持久基线断言失败；数据库计数和marker未变。
+- **根因**：真实SDK首次恢复追加model/selection，下一次恢复追加空session/end-seed；这是追加事件，不是删除或改写原历史。以整文件hash冻结可追加JSONL误判恢复副作用。
+- **修复**：保留原基线，不重写JSONL或直接更新hash掩盖差异；逐行构建前缀hash找到原完整内容，严格验证新增仅预期provider/model选择或空end-seed，确认无新模型/工具消息。immutable marker仍整文件hash，业务计数及原session仍独立核对。
+- **验证**：2026-12-02山海四Pod离线resume全部成功；原9行前缀hash一致，后续仅model/selection与空session/end-seed两行，原sessions12/turns10/operations26/events234保持，未发模型或业务请求。
