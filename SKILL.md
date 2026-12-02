@@ -1698,3 +1698,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：调度依据节点可分配资源减已预留requests，不按空闲CPU或limit；RWO硬亲和固定已有卷节点，新增其他节点不能解决这一约束。limit2核不是每Pod保底2核；配置replicas4/updated4不等于ready4。
 - **修复**：核对应用级Pod/工作负载/精确事件、已运行新版本源码和数据；不移除卷亲和/删其他业务/绕集群权限。由用户选择同节点扩资源或降低CPU保障；本次用户确认request250m，等失败任务终态再成套提交四配额、保留limit/内存/三探针，排空已运行Pod，唯一发新部署并验4就绪。保留失败记录，后续生产8副本独立规划。
 - **验证**：2026-12-02任务90919仅2/4并健康失败；用户确认request250m后90934成功，4Pod同节点READY1/1/restarts0、源码/原数据/回放hash一致、登录/WS及离线resume通过。聚合request1核/2Gi、limit8核/8Gi，不等于独占8核或跨节点HA。
+
+### 161. 山海默认应用列表只含成员应用，业务上游须以运行Nginx路由确认
+
+- **标签**：`shanhai` `apps` `relationship` `nginx` `proxy_pass` `403` `logs`
+- **现象**：CLI apps list只返回6个成员应用，未见画布业务后端；按aigc名称搜索找到的后台并非前端实际上游。工作负载status可读，但Pod列表和事件被403拒绝。
+- **根因**：应用列表默认按owner/成员过滤；REST支持relationship=all用于发现（CLI无此flag）。不同接口权限不同，应用可发现或status可读不代表有Pod/日志权限；应用名不能代替运行代理路由证据。
+- **修复/诊断**：用文档支持的GET /api/cicd/apps/?relationship=all&auto=<关键词>发现应用，再从有权限前端Pod的nginx -T仅提取location/proxy_pass确认上游。目标Pod/日志403时请求应用只读成员权限，不通过其他工作区exec、集群接口或凭据绕过；前端access日志仅证明路径/时间/HTTP状态，不证明具体任务关联或结果落库。
+- **验证**：2026-12-02目标业务站运行代理指向arti-service-test域名，对应arti-service/arti-app-test；已读前端3Pod日志，生成提交及后续运行查询HTTP200。arti-service及arti-scheduler的Pod读取无权限，arti-service事件明确403，内部回写日志和根因仍待授权验证。
