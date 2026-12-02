@@ -1772,3 +1772,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：完整state的读改写无锁，两份旧快照最后写入覆盖先前结果；collect的退出0表示读取成功，pending仍为业务未完成，不能据退出码判定passed。
 - **修复**：同一发布state的写操作串行执行，独立输出可并行但由一个协调器合并；必要时用覆盖整个读改写的锁或版本CAS。pending只再次读取既有探针结果，不重新启动；显式确认passed及进程退出后再清理精确PID/文件，不放宽cleanup断言或盲重发部署。
 - **验证**：2026-12-02顺序重验浏览器并保存后，实际历史/fixture/browser/runtime/gateway结果均保留；只收集原探针即两轮通过，随后清理成功。MainTask91307 completed，原历史及数据库计数一致。
+
+### 170. NewAPI可选reasoning_items加密推理尾块被Chat字段白名单拒绝
+
+- **标签**：`NewAPI` `SSE` `reasoning_items` `encrypted_content` `UNSUPPORTED_CONTENT` `optional` `allowlist`
+- **现象**：c5e87ae/91307发布后两个新会话18:08:48、18:09:55分别约4.9/6.6秒失败，operations0；JSONL固定诊断unsupported response content field。四Pod健康且43份源码摘要一致，不能由READY或一次合成工具成功宣称真实协议全面兼容。
+- **根因**：runtime/newapi.mjs:235-238仅接受role/content/reasoning_content/tool_calls；新上游部分响应在结束前附带delta.reasoning_items=[{id,type:'reasoning',encrypted_content,summary:[]}]，被当成未知非空字段拒绝。HTTP200、SSE、可见文本、finish及DONE可同时完整；该字段可选，验收样本未返回时会通过。与旧adapter历史envelope缺失不是同一错误。
+- **处理方向**：按实际字段schema补新协议私有推理接收/持久及回放契约，公开事件继续脱敏；不能无条件忽略所有未知字段或删除持久推理。仅移除reasoning_items的内存对照可用于确认拒绝点，不等于已授权有损新协议处理或生产修复。后续需覆盖字段有/无、与工具共存、恢复/公开隔离及错误/截断守卫，再单独部署验证。
+- **验证**：2026-12-02四次有界合成模型请求中三次带该字段并复现同一错误，一次无该字段通过；最后一次只在内存投影删除该字段，同一真实响应translate得到stop。只记录字段名/类型/长度，未输出id/加密值/用户内容；工具执行和画布请求0，原失败prompt未重发。本轮仅完成诊断，生产代码/部署未改。
