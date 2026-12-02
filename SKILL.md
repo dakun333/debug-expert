@@ -1722,3 +1722,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：vi.clearAllMocks只重置mock调用，不清生产模块级Map；组件卸载和清localStorage也不清内存观测。终态保护正确拒绝同UID后来的running，复用身份的用例没有真正从queued开始。
 - **修复**：普通参数化用例使用独立canvas/run身份；必须复用真实档案身份的回放在用例收尾切换并恢复测试store scope，让生产隔离入口清缓存。恢复用例显式断言起始running/0图、准确原UID查询次数及终态输出；不移除终态守卫或改生产缓存迎合测试。
 - **验证**：2026-12-02同/跨画布切会话两用例均通过；原#49两条生产owner隔离回放通过，恢复起始running/0图，原恢复读加一次精确UID确认后4图及保存调度成立，严格未处理异常检查开启。
+
+### 164. Node unref超时定时器不能保证纯Promise流探针完成
+
+- **标签**：`node24` `unref` `setTimeout` `top-level-await` `SSE` `mock-fetch`
+- **现象**：生产适配器的离线超时探针停在await，Node警告Detected unsettled top-level await并退出，TIMEOUT断言未执行。
+- **根因**：mock fetch只有未完成Promise和abort监听，没有真实socket句柄；idle timer调用unref后不保活事件循环，Promise自身也不保活，因此进程可在超时触发前退出。
+- **修复**：承担请求完成边界的idle timer保持ref，在finally clearTimeout并abort自有controller；若确需测试unref行为，夹具须明确提供生命周期句柄，不能让未执行断言冒充通过。
+- **验证**：2026-12-02NewAPI生产adapter字节分片SSE/超时/取消探针完整通过并退出0，真实DSH loopback超时和进程取消也通过，所有自有定时器在收尾释放。
