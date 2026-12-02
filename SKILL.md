@@ -1682,3 +1682,19 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因/边界**：版本验证是额外查询，缓存未命中仍构建快照；读槽过保守降低冷读服务能力，多个正在执行的版本批次分散合并窗口。不能为低延迟复用已开始的旧版本读，否则提交后到达的新请求可能收到旧版本。
 - **修复**：一个版本pump串行处理待收集批次，1ms有界收集/最多128session一批；版本读取开始后新请求进入下一批。8总槽下普通读6/后台1，保持关键写余量；同版本合并构建，缓存有界且每次MySQL确认。按真实两个Pod独立进程测冷/热/重复/混合关键写，保留初次退化，不靠只报热读或无界扩线程。
 - **验证**：2026-12-02最终双PodB→C→C→B短样本，256热读P95中位471→155ms、入队343→278ms、冷读竞争下关键写352→16ms；不同session冷读481→497ms未明显改善，64冷读仍约慢10%。本地84项全量及新增投影等价用例通过，运行服务/数据保持，夹具清理。
+
+### 159. 山海修改reference触发构建块整块覆盖，缺reference_type会500
+
+- **标签**：`shanhai` `PATCH` `reference` `reference_type` `IntegrityError` `构建配置`
+- **现象**：只带replicas/reference/三探针保存环境，返回500 `Column 'reference_type' cannot be null`，部署尚未提交。
+- **根因**：env update的构建块任一键触发整块写入，reference_type/dockerfile非空；multi_platform/enable_registry_cache/platforms等省略也会清空。不是每个PATCH字段独立增量。
+- **修复**：先GET环境和任务对账是否部分保存；确认配置未变、无部署后，带原reference_type/dockerfile/multi_platform/enable_registry_cache/platforms以及原build_queue/enable_platform_env整块，仅reference换新值，明确三探针。持久intent区分原失败和修复请求，复读所有未授权字段及变量/网络摘要，不能无脑重试或回灌全GET。
+- **验证**：2026-12-02首次请求拒绝后复读无字段变化，补齐原构建块保存4副本和独立发布分支成功；变量/存储/网络保持，最终发布90934成功。
+
+### 160. RWO同节点扩副本可能因CPU requests不足Pending，不能靠limit或等autoscaler
+
+- **标签**：`kubernetes` `RWO` `replicas` `requests_cpu` `Insufficient cpu` `NodeAffinity` `GOATScaler`
+- **现象**：测试2→4副本，每Pod request500m/limit2核，只有2个就绪；另外2个无node，FailedScheduling `1 Insufficient cpu`，其余节点taint/affinity不匹配。GOATScaler无匹配nodepool，发布健康步骤失败。
+- **根因/边界**：调度依据节点可分配资源减已预留requests，不按空闲CPU或limit；RWO硬亲和固定已有卷节点，新增其他节点不能解决这一约束。limit2核不是每Pod保底2核；配置replicas4/updated4不等于ready4。
+- **修复**：核对应用级Pod/工作负载/精确事件、已运行新版本源码和数据；不移除卷亲和/删其他业务/绕集群权限。由用户选择同节点扩资源或降低CPU保障；本次用户确认request250m，等失败任务终态再成套提交四配额、保留limit/内存/三探针，排空已运行Pod，唯一发新部署并验4就绪。保留失败记录，后续生产8副本独立规划。
+- **验证**：2026-12-02任务90919仅2/4并健康失败；用户确认request250m后90934成功，4Pod同节点READY1/1/restarts0、源码/原数据/回放hash一致、登录/WS及离线resume通过。聚合request1核/2Gi、limit8核/8Gi，不等于独占8核或跨节点HA。
