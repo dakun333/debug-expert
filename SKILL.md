@@ -1706,3 +1706,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：应用列表默认按owner/成员过滤；REST支持relationship=all用于发现（CLI无此flag）。不同接口权限不同，应用可发现或status可读不代表有Pod/日志权限；应用名不能代替运行代理路由证据。
 - **修复/诊断**：用文档支持的GET /api/cicd/apps/?relationship=all&auto=<关键词>发现应用，再从有权限前端Pod的nginx -T仅提取location/proxy_pass确认上游。目标Pod/日志403时请求应用只读成员权限，不通过其他工作区exec、集群接口或凭据绕过；前端access日志仅证明路径/时间/HTTP状态，不证明具体任务关联或结果落库。
 - **验证**：2026-12-02目标业务站运行代理指向arti-service-test域名，对应arti-service/arti-app-test；已读前端3Pod日志，生成提交及后续运行查询HTTP200。arti-service及arti-scheduler的Pod读取无权限，arti-service事件明确403，内部回写日志和根因仍待授权验证。
+
+### 162. Nginx访问日志时区与浏览器Resource Timing容量会造成时间线漏查
+
+- **标签**：`nginx` `timezone` `UTC` `logs` `CDP` `performance` `ResourceTiming`
+- **现象**：按北京时间13–14点和+0800过滤山海前端日志，三Pod均无匹配；已有Chrome的performance资源记录只有250条且不含最近画布请求。
+- **根因/边界**：运行Nginx日志实际使用+0000，不能按操作系统或用户时区猜测；浏览器Resource Timing缓冲区达到默认250条，不能把无记录当作请求未发生。访问日志没有请求正文，仍不能据路径和时间确认具体run。
+- **修复/诊断**：解析日志自带时区，再统一转换为+08:00与MySQL事件时间对账；先检查日志日期/时区、首末时间及资源条目数。历史取证用已保留访问日志，后续精确采样用CDP Network按requestId关联且只保留脱敏元数据；不为补历史清空缓冲或伪造旧请求。
+- **验证**：2026-12-02转换+0000后三Pod可见13:39–14:00持续run/detail查询，14:00:02查询、14:00:03保存与Agent14:00:02.620成功观测相邻；原浏览器250条历史资源缺最近请求，精确恢复触发点仍不能仅凭access日志证明。
