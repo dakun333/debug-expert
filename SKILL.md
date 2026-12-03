@@ -1790,3 +1790,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：Playwright按handler签名传route/request，第二形参即使有默认值仍被Request覆盖；wait_for_function对表达式返回的函数会调用它，而非只判断存在。两个探针偏差不证明应用或业务回调损坏。
 - **修复**：路由闭包用lambda route,request,body=body或工厂生成单参handler；等待存在用typeof window.callback==='function'明确返回布尔。API拦截按URL路径锚定，避免误拦/src/api源码；隔离探针把既有遥测也拦成本地响应，保持真实业务请求0，不改生产代码迎合探针。
 - **验证**：2026-12-02修复独立Chrome探针后，生产CanvasAgentPanel在3种宽度×4种状态及加载切换全部通过，30轮长消息保留、聊天几何/滚动不变、pageerror0；所有隔离页面与浏览器收尾，未发模型或画布业务请求。
+
+### 172. 暂存全工程回归缓冲输出，外层超时不等于用例失败
+
+- **标签**：`vitest` `spawnSync` `project-full` `staged` `timeout`
+- **现象**：`node scripts/canvas-test-run.mjs --staged` 打印门禁自测后无增量输出，360秒外层超时，未产生最终结论。
+- **根因**：门禁通过 `spawnSync` 缓冲 Vitest 输出，子进程返回后才打印；本次全工程 Vitest 用时约363秒，尚不含门禁自测及指纹检查。
+- **处理**：确认本次子进程已退出后，用更长的外层超时重新运行原命令（本次900秒），不修改用例、配置或门禁范围。分别核对 `automationPassed` 和 `missingBrowserScenes`，不能仅看退出码。
+- **验证**：2026-12-03全工程6,574项通过、4项既有TODO，门禁因34个真实场景未验而退出1。仅更新进度文档后再次运行，自动结果按同一指纹复用，真实场景门禁仍生效。
