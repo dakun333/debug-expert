@@ -1864,3 +1864,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：环境状态和 Pod 命令能正常执行，`window check` 却返回「未知命令」。这是客户端功能缺失，不代表发布窗口放行或拒绝。
 - **处理**：执行 `shanhai version`（子命令，不是 `--version`）核对实际二进制，按绝对路径使用来源和校验和已确认、支持 `window check` 的 CLI。以预检的 `effective_allowed` 为准；不可用时使用官方平台预检，不省略窗口检查。
 - **验证**：2026-12-04，旧版 `b83fe67` 缺该命令；已校验的 `20261118-window-table` 成功读取测试环境窗口，之后构建与部署成功，4 个新副本通过健康检查。
+
+### 182. RapidOCR 3.4.2 使用旧日志参数会在模型加载前失败
+
+- **标签**：`RapidOCR` `ONNX Runtime` `Global.print_verbose` `Global.log_level` `OCR`
+- **现象**：传 `Global.print_verbose` 实例化时，报 `ValueError: Global.print_verbose is not a valid key.`，未进入本地识别。
+- **处理**：核对已安装版本的 `rapidocr/config.yaml`，3.4.2 使用 `Global.log_level: error`（或其列出的级别）；不要误判为模型文件、中文识别或运行时问题。
+- **验证**：2026-12-04，3.4.2 + ONNX Runtime CPU 修改参数后完成 8 张本地原图测试。OCR 仍可能交错相邻文字或误读数字，需回原图核验。
