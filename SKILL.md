@@ -1871,3 +1871,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：传 `Global.print_verbose` 实例化时，报 `ValueError: Global.print_verbose is not a valid key.`，未进入本地识别。
 - **处理**：核对已安装版本的 `rapidocr/config.yaml`，3.4.2 使用 `Global.log_level: error`（或其列出的级别）；不要误判为模型文件、中文识别或运行时问题。
 - **验证**：2026-12-04，3.4.2 + ONNX Runtime CPU 修改参数后完成 8 张本地原图测试。OCR 仍可能交错相邻文字或误读数字，需回原图核验。
+
+### 183. Windows Vitest 广域回归中保存回执单跑通过、批量偶发失败
+
+- **标签**：`windows` `vitest` `WebCrypto` `UV_THREADPOOL_SIZE` `setImmediate` `canvas`
+- **现象**：画布 511 文件回归等待基础保存回执或标记回绑未及时满足，两个测试文件单跑通过。仅降低 Vitest fork 数后失败点改变。
+- **排查与处理**：对照未合并的同范围基线，检查等待是否用固定次数 `setImmediate` 轮询而实际路径还依赖 Node WebCrypto 异步摘要。可对该次进程设置 `UV_THREADPOOL_SIZE=16` 后原样执行完整门禁；这只是调度对照，不能单凭一次成功判定根因或放宽断言。
+- **验证**：2026-12-04，合并候选完整自动门禁 7,197 项通过、0 失败、4 项既有 TODO。真实场景仍列未验；未改用例、门禁、依赖或项目配置。
