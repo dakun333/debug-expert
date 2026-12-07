@@ -1878,3 +1878,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：画布 511 文件回归等待基础保存回执或标记回绑未及时满足，两个测试文件单跑通过。仅降低 Vitest fork 数后失败点改变。
 - **排查与处理**：对照未合并的同范围基线，检查等待是否用固定次数 `setImmediate` 轮询而实际路径还依赖 Node WebCrypto 异步摘要。可对该次进程设置 `UV_THREADPOOL_SIZE=16` 后原样执行完整门禁；这只是调度对照，不能单凭一次成功判定根因或放宽断言。
 - **验证**：2026-12-04，合并候选完整自动门禁 7,197 项通过、0 失败、4 项既有 TODO。真实场景仍列未验；未改用例、门禁、依赖或项目配置。
+
+### 184. Windows Vite 依赖预构建写盘被拒绝，ready 后仍退出
+
+- **标签**：`windows` `vite` `esbuild` `deps_temp` `Access is denied` `dev-server`
+- **现象**：Vite 已打印 ready，但 esbuild 写 deps_temp 文件时报 Access is denied，进程随后退出；单独迁移 cacheDir 仍复现。
+- **处理**：仅本地用 createServer 覆盖 cacheDir 到可写临时目录下的 `node_modules/.vite`，并设置 `optimizeDeps.esbuildOptions.write=false`，用 onEnd 让 Node 写回 esbuild 的绝对路径输出。依赖扫描的虚拟 `<stdout>` 必须跳过。不要修改共享依赖、ACL 或项目配置。
+- **验证**：2026-12-07 本地 3015 保持监听，画布页、修改后的历史模块和其预构建 JS 均返回 200，启动错误日志为空；不据此判定业务端到端通过。
