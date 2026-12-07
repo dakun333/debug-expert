@@ -1885,3 +1885,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：Vite 已打印 ready，但 esbuild 写 deps_temp 文件时报 Access is denied，进程随后退出；单独迁移 cacheDir 仍复现。
 - **处理**：仅本地用 createServer 覆盖 cacheDir 到可写临时目录下的 `node_modules/.vite`，并设置 `optimizeDeps.esbuildOptions.write=false`，用 onEnd 让 Node 写回 esbuild 的绝对路径输出。依赖扫描的虚拟 `<stdout>` 必须跳过。不要修改共享依赖、ACL 或项目配置。
 - **验证**：2026-12-07 本地 3015 保持监听，画布页、修改后的历史模块和其预构建 JS 均返回 200，启动错误日志为空；不据此判定业务端到端通过。
+
+### 185. DSH 发给网关的最后一个消息不一定等于调用方原始正文
+
+- **标签**：`DSH` `NewAPI` `fixture` `system` `tool_call_id`
+- **现象**：本地 NewAPI 夹具按最后一条消息和原始问题全文严格比较，断言失败被网关适配包装成服务异常。依据 `role` 检查后，实际问题仍在请求中。
+- **处理**：测试按角色定位用户正文和系统约束，再以 `tool_call_id` 精确匹配工具回执并校验结构化内容；不要断言无关的消息顺序或完整包装文本。不要为夹具改生产提示封装。
+- **验证**：实际 DSH 通过本地 NewAPI 夹具发送画布帮助规则和用户问题，执行一次只读帮助调用并返回对应回执；无线上流量。
