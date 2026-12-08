@@ -1922,3 +1922,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：延迟导出和模拟 `/canvas/upload/save` 共用一个 Promise；放行导出时也放行了后续登记，两段异步可能在下一次观察前全部结束。
 - **处理**：分别延迟导出与登记，用真实媒体待登记事实断言拦截，独立放行登记后再核对正式快照与唯一提交；在 `finally` 中释放两道测试闸，避免遗留异步任务。
 - **验证**：提取元素用例覆盖导出、登记和可提交三个阶段，两种未就绪阶段均无运行请求；相关 357 项通过。
+
+### 192. Git worktree 不会继承原工作区的 Node ESM 依赖
+
+- **标签**：`git worktree` `Node.js` `ESM` `ERR_MODULE_NOT_FOUND` `junction`
+- **现象**：在隔离 worktree 运行 `.mjs` 校验脚本时，原工作区已安装依赖，但新 worktree 仍找不到包。
+- **根因**：未跟踪的 `node_modules` 不随 worktree 切换；Node 的 ESM 解析不使用 `NODE_PATH` 查找包。
+- **处理**：先核对两个工作区的依赖清单及锁文件一致，且原目录确有对应依赖。Windows 可在临时 worktree 建指向既有 `node_modules` 的 junction 后直接运行 `node`。不要在共享依赖上运行安装或清理命令。锁文件不一致则在独立目录安装。
+- **验证**：同一合并树的 Node 适配器和本地进程集成检查通过，原工作区依赖未变。
