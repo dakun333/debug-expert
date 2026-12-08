@@ -1938,3 +1938,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：任务的 `image_tag` 可能是完整镜像引用，Pod 可能使用内网 registry；MCP 的对象详情与监控工具可采用不同的文本格式。
 - **处理**：任务与环境核对镜像引用；逐 Pod 对照 tag 并使用源码摘要或可用的镜像 digest 核实内容，勿以 registry 地址或 tag 单独判断。MCP 先检查 `isError`，再按具体工具解析 JSON 或 Markdown。资源配置为空还要核对实际 Pod QoS 与容器 cgroup，避免遗漏集群默认资源策略。
 - **验证**：逐副本镜像标签及源码摘要一致；Kubernetes QoS 指标确认所有目标 Pod 均为 `BestEffort`，cgroup 无 CPU、内存上限。
+
+### 194. 同域 ALB 的 API 前缀需验证实际路由优先级
+
+- **标签**：`shanhai` `ALB` `Ingress` `HTTPS` `WSS` `proxy_pass`
+- **现象**：平台已保存 API Ingress，MCP 也显示与 Web 共用一个 ALB，但公网 API 仍返回 `404 text/plain`；平台 Ingress 详情的 `status` 为空。
+- **处理**：核对两条实际规则的 ALB、HTTPS 监听、后端 Service 与优先级。在本例仅调整新增 API 规则的 order、443 监听和 HTTP 后端，保留 Web 根路由。代理上游为同域时使用不含路径或尾斜杠的 origin；从公网和现有 Web Pod 分别验证确实到达 API，避免根路由兜底或潜在回环。
+- **验证**：公网与 Web Pod 的匿名认证接口均返回 `401`，公网响应为 API JSON；根路径 `200`，WSS 握手后匿名被拒（`401`／`4401`）。这不代表新 Web 镜像已上线或真实登录已通过。
