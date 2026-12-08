@@ -1906,3 +1906,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：正式画布门禁返回成功并写入暂缓审计，外层 PowerShell 解析 stdout 却报 JSON 无效；同一记录的长路径在 PowerShell 诊断中出现断行。仅换掉 `Out-String` 未解决，具体转码或断行环节未确认。
 - **处理**：单独保留门禁进程退出码。解析失败后先读取 Git 私有目录中原生脚本写入的 UTF-8 自动结果与消费审计，核对暂存树、两个父提交、指纹、未验项和 `deferred` 状态；不要再次消费授权或登记实景通过。需要自动解析时用 Node 直接捕获 UTF-8 stdout 或读取原生记录，避免把 PowerShell 的显示文本当机器输出。
 - **验证**：用 Node 解析已落盘的原生记录，确认合并树和父提交一致、7,801 项自动用例通过、31 项实景仍为暂缓；未重跑一次性门禁。
+
+### 188. 合并画布测试时，详情夹具不能只返回 document
+
+- **标签**：`canvas-web` `merge` `Vitest` `CanvasDetailResponse` `fixture`
+- **现象**：合并后 `save-while-pending` 独立复现 `Cannot read properties of undefined (reading 'canvas_uid')`，栈指向 `getCanvasDocumentDetail`；全量重跑或调整线程池不能补出响应字段。
+- **根因**：一侧新加入的 `/canvas/detail` 夹具只返回 `{ document }`，另一侧的画布运行观测经详情 API 读取 `canvas.canvas_uid`。测试走的是生产响应解析器，两个分支的夹具与消费者契约需一并适配。
+- **处理**：以 `CanvasDetailResponse` 约束夹具，返回测试画布的 UID、保存版本和实际捕获的已保存文档。不为 mock 放宽生产解析，不改行为断言。
+- **验证**：故障文件 120 项通过；重跑 `canvas-full` 两批共 7,878 项通过、0 失败、4 项既有 TODO，32 项真实浏览器场景仍未验。
