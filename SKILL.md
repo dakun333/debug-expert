@@ -1930,3 +1930,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：未跟踪的 `node_modules` 不随 worktree 切换；Node 的 ESM 解析不使用 `NODE_PATH` 查找包。
 - **处理**：先核对两个工作区的依赖清单及锁文件一致，且原目录确有对应依赖。Windows 可在临时 worktree 建指向既有 `node_modules` 的 junction 后直接运行 `node`。不要在共享依赖上运行安装或清理命令。锁文件不一致则在独立目录安装。
 - **验证**：同一合并树的 Node 适配器和本地进程集成检查通过，原工作区依赖未变。
+
+### 193. 山海核验要区分镜像全名、标签和监控文本
+
+- **标签**：`shanhai` `image_tag` `MCP` `PromQL` `BestEffort`
+- **现象**：任务成功且 Pod 就绪，逐 Pod 脚本仍误报镜像不符；监控工具返回 `isError=false`，但将正文直接当 JSON 解析失败。
+- **根因**：任务的 `image_tag` 可能是完整镜像引用，Pod 可能使用内网 registry；MCP 的对象详情与监控工具可采用不同的文本格式。
+- **处理**：任务与环境核对镜像引用；逐 Pod 对照 tag 并使用源码摘要或可用的镜像 digest 核实内容，勿以 registry 地址或 tag 单独判断。MCP 先检查 `isError`，再按具体工具解析 JSON 或 Markdown。资源配置为空还要核对实际 Pod QoS 与容器 cgroup，避免遗漏集群默认资源策略。
+- **验证**：逐副本镜像标签及源码摘要一致；Kubernetes QoS 指标确认所有目标 Pod 均为 `BestEffort`，cgroup 无 CPU、内存上限。
