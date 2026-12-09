@@ -1997,3 +1997,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：生产发布任务成功且副本健康，照搬测试环境的验收却因视觉开关默认关闭而失败；只调用读图子夹具时，仅覆盖 `api_base` 也未通过。
 - **处理**：逐项区分发布代码、字节预算和功能开关。按生产既有变量组验证开关，不为通过探针改生产变量。缩小隔离夹具时同时显式设置 `api_base` 和 `newapi_chat_url` 为本地夹具、使用假密钥、本地角色和临时数据目录；不能只改 Agent 内部 HTTP 地址。
 - **验证**：同一生产任务的八副本均通过源码、健康及运行配置核验，生产视觉保持关闭；独立 loopback 夹具验证 6.3 MB 合成图字节一致。没有重发发布任务或启用真实视觉请求。
+
+### 202. Chrome 中取消图片解码可能得到 EncodingError
+
+- **标签**：`Chrome` `HTMLImageElement.decode` `AbortSignal` `EncodingError`
+- **现象**：取消时移除正解码图片的 `src`，`decode()` 可能先以 `EncodingError` 拒绝，成功路径上的取消检查不会执行。
+- **处理**：在解码错误分支也检查 `signal.throwIfAborted()`，保留真正未取消时的解码错误；统一清理对象 URL 和监听器。
+- **验证**：隔离 Chrome 使用合成 GIF 验证立即取消明确返回 `AbortError`，未取消时转码与像素检查通过。
