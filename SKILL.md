@@ -1970,3 +1970,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：`Settings()` 从运行环境继承分布式 `role`，`dataclasses.replace` 重跑校验，单改数据目录或清空密钥不会改变角色。
 - **处理**：仅在夹具实例中同时指定 `role='local'`、临时 `data_dir` 和空的数据库、Redis、凭据配置。若 `pod exec --json` 返回非零退出码，先从 JSON 的 `exit_code` 和脱敏 `stderr` 判断是探针还是部署异常；不要修改工作负载配置或重新发布。
 - **验证**：测试环境两个容器内用独立临时 SQLite 和合成图验证原图复用、账号隔离和 72 小时清理，未访问业务数据或外部模型。
+
+### 198. SQLAlchemy 结果适配器缺少 rowcount，清理异常覆盖成功返回
+
+- **标签**：`MySQLStore` `SQLAlchemy` `rowcount` `finally` `502`
+- **现象**：前端原图来源交付 HTTP 200，后端也记录原图下载和编码成功；内部工具却返回 502，视觉分析未开始。本地直接用 SQLite 的读取用例未发现问题。
+- **根因**：共享状态机在 `finally` 中根据 UPDATE 的 `rowcount` 判断是否发超时事件。SQLite 原生游标支持此字段，MySQL 的 SQLAlchemy 结果包装没有转发字段；即使 UPDATE 没命中，访问也抛出 `AttributeError` 并覆盖待返回的成功结果。
+- **处理与验证**：用真实 SQLAlchemy 游标配合生产结果包装在隔离内存库复现，转发底层 `rowcount`；断言已交付的读取保留成功状态，未交付的读取重复收尾也只记一次超时。117 项后端用例及本地 NewAPI/DSH 夹具通过；线上定位仅读取脱敏状态、计数和耗时。
