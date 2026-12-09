@@ -1962,3 +1962,11 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：PowerShell 把原生命令输出解码成文本再写入下游，可能改动行结束符或编码；下游输入不是 Git 原始字节。
 - **处理**：比较已存在的引用用 `git rev-parse` 或 `git ls-remote`。如确需检验对象字节，使用 `cmd.exe /d /c 'git cat-file commit <sha> | git hash-object -t commit --stdin'`，让同一原生管道传输数据。
 - **验证**：同一提交在原生管道得到与 `git rev-parse HEAD` 一致的完整 SHA，无需写对象或修改仓库配置。
+
+### 197. 容器内隔离 Python 夹具须显式切换到本地角色
+
+- **标签**：`shanhai` `pod exec` `dataclasses.replace` `AGENT_ROLE` `SQLite` `fixture`
+- **现象**：新副本探针正常，但在容器内把 Agent 缓存探针的 `data_dir` 指向临时目录并清空凭据后，`Settings.__post_init__` 报缺少分布式依赖，尚未执行缓存测试。
+- **根因**：`Settings()` 从运行环境继承分布式 `role`，`dataclasses.replace` 重跑校验，单改数据目录或清空密钥不会改变角色。
+- **处理**：仅在夹具实例中同时指定 `role='local'`、临时 `data_dir` 和空的数据库、Redis、凭据配置。若 `pod exec --json` 返回非零退出码，先从 JSON 的 `exit_code` 和脱敏 `stderr` 判断是探针还是部署异常；不要修改工作负载配置或重新发布。
+- **验证**：测试环境两个容器内用独立临时 SQLite 和合成图验证原图复用、账号隔离和 72 小时清理，未访问业务数据或外部模型。
