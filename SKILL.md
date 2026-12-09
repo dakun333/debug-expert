@@ -1953,3 +1953,12 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **根因**：除了 #124 的顶层形状限制，DSH 的字段声明也只支持有限关键字。新增工具的 `occurrence: { type: 'integer', minimum: 0 }` 编译失败，使共享插件里的整个工具组不可用，连先登记的工具也不出现在请求中。
 - **处理**：核查实际 Web 声明，用 DSH 支持的类型和描述表达参数，在权威执行路径保留范围校验。验收必须检查包含实际新工具的出站名单，不能只检查初始化、文本回复或精简版探针。
 - **验证**：部署镜像内用本机夹具对照，原声明的工具数为 0，移除不支持的关键字后同一份探针恢复 6 项。实际修正后的 Web 声明经 DSH 编译，负数和小数仍由执行路径拒绝；未调用真实模型或写真实画布。
+- **兼容旧产物**：若 Web 必须与 `master` 完全一致，在 Agent 交给 DSH 的声明副本中仅转换 `canvas_await_image_action.occurrence.minimum: 0`，不要改浏览器协议或参数校验器。用带原字段的夹具复现注册失败，再核对修复后的出站名单和只读工具回执，并验证负数、小数、布尔值及超范围序号不创建操作。
+
+### 196. PowerShell 5.1 的原生命令管道不能校验 Git 对象的原始字节
+
+- **标签**：`powershell` `git` `hash-object` `badTreeSha1` `管道`
+- **现象**：在 PowerShell 5.1 中通过 `git cat-file` 将提交传给 `git hash-object -t commit --stdin`，健康的对象也报 `badTreeSha1`。
+- **根因**：PowerShell 把原生命令输出解码成文本再写入下游，可能改动行结束符或编码；下游输入不是 Git 原始字节。
+- **处理**：比较已存在的引用用 `git rev-parse` 或 `git ls-remote`。如确需检验对象字节，使用 `cmd.exe /d /c 'git cat-file commit <sha> | git hash-object -t commit --stdin'`，让同一原生管道传输数据。
+- **验证**：同一提交在原生管道得到与 `git rev-parse HEAD` 一致的完整 SHA，无需写对象或修改仓库配置。
