@@ -2025,3 +2025,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：新增测试文件单跑通过，正式暂存门禁却在开始回归前报「未归属测试」。生产源码的区域通配符不能替代测试的显式归属。
 - **处理**：在 `scripts/canvas-test-map.json` 对应功能区域的 `tests` 列表登记路径，同时暂存测试与地图，再重跑正式门禁。
 - **验证**：图片准备测试登记到 `AG01` 后，源分支和合并树的正式暂存自动门禁均通过。
+
+### 206. DSH 可选参数必须省略 required
+
+- **标签**：`dsh` `defineTool` `required` `UNSUPPORTED_SCHEMA`
+- **现象**：把整组定位工具的旧 `by` 参数改成可选后，`defineTool` 报 `parameters.by.required must be true when present`，出站网关请求丢失整组工具（见 #195）。
+- **处理**：DSH `0.2.2-rc.1` 属性字段的 `required` 出现时只能是 `true`；可选字段完全省略该键，不写 `false` 或显式 `undefined`。实际参数组合继续在执行端校验。
+- **验证**：实际 DSH loopback 验证出站工具声明、`targets` 调用及 12 张原图按顺序一次交付；无真实模型或业务流量。
