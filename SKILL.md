@@ -2032,3 +2032,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：把整组定位工具的旧 `by` 参数改成可选后，`defineTool` 报 `parameters.by.required must be true when present`，出站网关请求丢失整组工具（见 #195）。
 - **处理**：DSH `0.2.2-rc.1` 属性字段的 `required` 出现时只能是 `true`；可选字段完全省略该键，不写 `false` 或显式 `undefined`。实际参数组合继续在执行端校验。
 - **验证**：实际 DSH loopback 验证出站工具声明、`targets` 调用及 12 张原图按顺序一次交付；无真实模型或业务流量。
+
+### 207. 画布助手发送按钮可见不代表对话已终结
+
+- **标签**：`Playwright` `canvas-agent` `turn` `completed` `aria-expanded`
+- **现象**：等待发送按钮可见立即返回，但新消息对应的 turn 仍在运行，生成准备操作甚至仍为 `claimed`；紧接着点击下一条时可能定位到视口外的发送按钮。页面刷新后盲点助手开关也可能关掉正在恢复的面板。
+- **处理**：从消息提交的 HTTP 202 取准确的 turn ID，在原会话以读取接口或 WebSocket 快照有界等待终态，再核对对应操作回执、画布和运行数；不要把按钮出现当成成功。重载后先等助手开关挂载，再检查 `aria-expanded`，只在关闭时打开。重复历史消息选择最后一条，并核对下一次提交仍在同一会话。
+- **验证**：本地新画布对照捕获按钮可见而 turn 仍为 `running`；用真实终态确认待生成卡已保存且零运行，并在刷新后恢复原会话、继续完成一轮只读对话。
