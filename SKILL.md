@@ -2046,3 +2046,17 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：在异步路由回调中 `await socket.connect_to_server()` 报 `ServerWebSocketRoute can't be used in 'await' expression`；另有独立的离线字体或翻译请求错误，不代表 Agent 回执协议失败。
 - **处理**：在回调内直接调用 `socket.connect_to_server()`；保留路由注册与页面等待的 `await`。用现行控件的可访问名称等待连通；隔离环境仍阻断外部请求，并将可能出现的 `en`、`zh-cn` 翻译资源都指向本地（若报 `Failed to fetch`，先读堆栈确认是否来自 `fetchTranslation`）。
 - **验证**：隔离 Chromium 通过原 WebSocket 连接本地 Agent，截断运行请求后收尾、刷新保留未知状态；模拟正常受理、结果回填及一次自动续接通过，无页面异常或真实业务流量。
+
+### 209. 山海应用事件可核对副本拉取的镜像标签
+
+- **标签**：`shanhai` `env events` `pod list` `Pulled`
+- **现象**：`pod list --wide --json` 的 `containers` 为空，集群级工作负载接口返回 403，旧 CLI 无 `pod describe`；不能只拿环境镜像字段当作副本证据。
+- **处理**：使用应用级 `env events <app> <env> --json`，把当前就绪 Pod 名和 `Pulled` 事件中的应用镜像标签逐一关联。区分权限 init 和主容器镜像；再用已授权的 Pod 检查运行源码与预期 Git 提交匹配。无需集群级权限。
+- **验证**：测试发布两副本均从应用事件匹配新标签，实际运行源码摘要与合并提交一致。
+
+### 210. 通用连通烟测不能把旧标签页名当作当前画布身份
+
+- **标签**：`Playwright` `default-session` `canvas_uid` `WebSocket`
+- **现象**：刷新同一测试标签页后，助手显示已连接，但 `default-session` 探针按上次夹具画布 ID 过滤，未捕获当前激活响应。标签页名和路由相同不保证仍在同一画布。
+- **处理**：若只验证新版连通，使用本次当前画布的真实激活响应，并将返回的会话 ID 与同一次 WebSocket 连接对应。若验收指定画布的恢复，仍须逐一核对原画布、会话和历史；通用连通证据不能替代恢复证据。
+- **验证**：已登录浏览器确认能力声明、新版模块及同次激活对应的 WebSocket，未提交生成或发送新消息。
