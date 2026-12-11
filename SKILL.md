@@ -2039,3 +2039,10 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：等待发送按钮可见立即返回，但新消息对应的 turn 仍在运行，生成准备操作甚至仍为 `claimed`；紧接着点击下一条时可能定位到视口外的发送按钮。页面刷新后盲点助手开关也可能关掉正在恢复的面板。
 - **处理**：从消息提交的 HTTP 202 取准确的 turn ID，在原会话以读取接口或 WebSocket 快照有界等待终态，再核对对应操作回执、画布和运行数；不要把按钮出现当成成功。重载后先等助手开关挂载，再检查 `aria-expanded`，只在关闭时打开。重复历史消息选择最后一条，并核对下一次提交仍在同一会话。
 - **验证**：本地新画布对照捕获按钮可见而 turn 仍为 `running`；用真实终态确认待生成卡已保存且零运行，并在刷新后恢复原会话、继续完成一轮只读对话。
+
+### 208. Playwright 异步 WebSocket 路由的连接方法不需要 await
+
+- **标签**：`Playwright` `async_api` `route_web_socket` `connect_to_server` `tldraw`
+- **现象**：在异步路由回调中 `await socket.connect_to_server()` 报 `ServerWebSocketRoute can't be used in 'await' expression`；另有独立的离线字体或翻译请求错误，不代表 Agent 回执协议失败。
+- **处理**：在回调内直接调用 `socket.connect_to_server()`；保留路由注册与页面等待的 `await`。用现行控件的可访问名称等待连通；隔离环境仍阻断外部请求，并将可能出现的 `en`、`zh-cn` 翻译资源都指向本地（若报 `Failed to fetch`，先读堆栈确认是否来自 `fetchTranslation`）。
+- **验证**：隔离 Chromium 通过原 WebSocket 连接本地 Agent，截断运行请求后收尾、刷新保留未知状态；模拟正常受理、结果回填及一次自动续接通过，无页面异常或真实业务流量。
