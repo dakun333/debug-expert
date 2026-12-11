@@ -2011,3 +2011,17 @@ claude mcp reset-project-choices       # 重置项目的 .mcp.json 批准/拒绝
 - **现象**：短命令能正常执行，Base64 封装的多行 Python 诊断命令在 CLI 层退出，未返回 Pod 执行 JSON。
 - **处理**：先用短命令确认 Pod 可执行，并核对 CLI 的脱敏错误。对授权的只读探针先压缩源码再 Base64 编码，并确认单个参数不超过 4096 字节；不修改工作负载配置，不在参数或日志中携带凭据。
 - **验证**：同一测试副本的 1000 字节参数成功，4500 字节参数被 CLI 明确拒绝；压缩后的诊断脚本正常执行。
+
+### 204. httpx.MockTransport 的预加载响应不能作为原始下载流
+
+- **标签**：`httpx` `MockTransport` `AsyncByteStream` `StreamConsumed` `aiter_raw`
+- **现象/根因**：用 `httpx.Response(200, content=payload)` 模拟下载，响应体在构造时已读完；即使调用方通过 `AsyncClient.stream` 打开响应，`aiter_raw()` 仍会抛出 `StreamConsumed`。
+- **处理**：夹具用 `stream=` 返回每次请求新建的 `httpx.AsyncByteStream`，由 `__aiter__` 产生原始字节。保留生产下载流及大小检查，不为夹具切换到预加载读取。
+- **验证**：最小夹具对照复现预加载异常，流式构造逐字节匹配；隔离 DSH 的上一阶段原图续接夹具本地和部署镜像内均通过。
+
+### 205. 新增画布用例必须登记到测试地图
+
+- **标签**：`canvas-test-map` `Vitest` `--staged` `未归属测试`
+- **现象**：新增测试文件单跑通过，正式暂存门禁却在开始回归前报「未归属测试」。生产源码的区域通配符不能替代测试的显式归属。
+- **处理**：在 `scripts/canvas-test-map.json` 对应功能区域的 `tests` 列表登记路径，同时暂存测试与地图，再重跑正式门禁。
+- **验证**：图片准备测试登记到 `AG01` 后，源分支和合并树的正式暂存自动门禁均通过。
